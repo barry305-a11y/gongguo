@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>每日功過紀錄表 - 正式版</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif;background:#f6f1e8;margin:0;padding:12px;color:#2b2b2b}
+.card{background:#fff;border-radius:18px;padding:16px;margin:10px auto;max-width:1080px;box-shadow:0 4px 18px rgba(0,0,0,.07)}
+h1{font-size:22px;text-align:center;margin:6px 0} h2{font-size:16px;margin:12px 0 8px}
+input,select,button,textarea{font-size:16px;padding:11px;border-radius:12px;border:1px solid #e2d9c8;width:100%;margin:6px 0}
+button{background:#2f6b4f;color:#fff;border:none;cursor:pointer;font-weight:700}
+button.secondary{background:#f1ece2;color:#333} button.danger{background:#b3261e} button.tab{border-radius:999px;padding:9px 10px}
+button.tab.active{background:#2f6b4f;color:#fff}
+.opt{display:flex;justify-content:space-between;align-items:center;border:1.5px solid #eee;border-radius:12px;padding:11px 10px;margin:6px 0;cursor:pointer;background:#fff;transition:.12s}
+.opt:active{transform:scale(.98)}
+.opt.on{border-color:#2f6b4f;background:#e8f5ee} .opt.on-bad{border-color:#d64541;background:#fdecec}
+.badge{font-weight:900;min-width:32px;text-align:center} .good{color:#1a7a4a} .bad{color:#b3261e}
+.row{display:flex;gap:8px} .row>*{flex:1}
+.small{font-size:13px;color:#777} .big{font-size:38px;font-weight:900;text-align:center;line-height:1}
+table{width:100%;border-collapse:collapse;font-size:14px} td,th{border-bottom:1px solid #eee;padding:8px;text-align:left}
+.hidden{display:none}
+/* 三時段並排 - 核心 */
+.slots-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:start}
+.slot-col{background:#fdfaf3;border:1px solid #efe6d4;border-radius:16px;padding:12px;min-height:340px}
+.slot-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.slot-head b{font-size:17px}
+.slot-count{background:#2f6b4f;color:#fff;border-radius:999px;padding:3px 10px;font-size:13px}
+.slot-sub{font-size:13px;color:#777;margin-bottom:8px}
+.sect{font-size:13px;font-weight:800;color:#8a7a5c;margin:10px 0 4px;letter-spacing:.05em}
+.scorebar{position:sticky;top:10px;z-index:5;background:#fff;border:1px solid #efe6d4;border-radius:16px;padding:12px}
+@media(max-width:760px){
+  .slots-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;gap:10px}
+  .slot-col{min-width:82vw;scroll-snap-align:start}
+  .card{padding:12px}
+}
+</style></head><body>
+<div class="card" id="setupCard">
+<h1>每日功過紀錄表</h1>
+<p class="small">第一次使用請先設定管理者，設定後會存在這台瀏覽器。</p>
+<label>團體名稱</label><input id="setupGroup" value="功過共修團">
+<label>管理者名字</label><input id="setupAdminName" value="管理者">
+<label>管理者密碼（至少6碼）</label><input id="setupAdminPw" type="password" placeholder="例如 Abc12345">
+<button onclick="doSetup()">完成設定</button>
+</div>
+<div class="card hidden" id="loginCard">
+<h1 id="groupTitle">每日功過紀錄表</h1>
+<label>名字</label><input id="loginName" placeholder="輸入你的名字">
+<label>密碼</label><input id="loginPw" type="password" placeholder="自己設的密碼，請記好">
+<button onclick="doLogin()">登入我的紀錄</button>
+<p class="small">每個人用自己的名字+密碼登入，只能看到自己的紀錄。密碼錯一個字會變成另一個全新帳號。</p>
+<p class="small" id="loginHint"></p>
+</div>
+<div class="card hidden" id="mainCard">
+<div class="row"><div><b id="who"></b><div class="small" id="whoSub"></div></div><button class="secondary" style="max-width:110px" onclick="logout()">登出</button></div>
+<div class="row"><div><label>日期</label><input type="date" id="dateInput"></div><div><label>時段快速看</label><div class="row" style="margin-top:6px"><button class="tab active" id="tabAll" onclick="setSlotView('all')">全部三欄</button><button class="tab" id="tabOne" onclick="setSlotView('one')">單一時段</button></div></div></div>
+<div class="scorebar"><div class="big" id="todayNet">0</div><div style="text-align:center" class="small">今日淨分（善行 +1 / 過失 -1）</div>
+<div class="row" style="text-align:center;margin-top:8px"><div>善行 <b class="good" id="todayGood">0</b></div><div>過失 <b class="bad" id="todayBad">0</b></div><div>筆數 <b id="todayCount">0</b></div></div></div>
+<p class="small" style="text-align:center">👆 電腦：上午 / 下午 / 晚上三欄並排 &nbsp;|&nbsp; 手機：左右滑動切換時段</p>
+<div id="slots"></div>
+<div class="row"><button class="secondary" id="slotBtnM" onclick="setSlot('上午')">上午</button><button class="secondary" id="slotBtnA" onclick="setSlot('下午')">下午</button><button class="secondary" id="slotBtnE" onclick="setSlot('晚上')">晚上</button></div>
+<label>備註（選填）</label><input id="noteInput" placeholder="例如：協助同事搬東西">
+<h2>今日明細 <span class="small">點刪除可取消該筆</span></h2><div id="todayList"></div>
+<h2>統計</h2>
+<div class="row"><button class="secondary" onclick="setRange('week')">本週</button><button class="secondary" onclick="setRange('month')">本月</button><button class="secondary" onclick="setRange('year')">本年</button></div>
+<div id="stats"></div>
+<h2>選項管理 <span class="small">每個人都能新增 / 停用 / 刪除自己的選項</span></h2><div id="optManage"></div>
+<div id="adminOnly" class="hidden"><h2>管理者：全體彙整</h2><div id="adminList"></div><button onclick="exportAll()">匯出全體備份</button><p class="small">因為紀錄存在各人手機，請成員傳備份給你，你貼到下方備份框按匯入，就能在這裡看到真正數字。</p></div>
+<h2>備份</h2>
+<button onclick="exportMine()">產生我的備份文字</button><button class="secondary" onclick="copySummary()">複製今日彙整給管理者</button>
+<textarea id="backupText" rows="4" placeholder="匯入時把備份文字貼到這裡"></textarea>
+<button onclick="importMine()">匯入備份（貼上後按）</button>
+<button class="danger" onclick="clearMine()">清除我的全部紀錄</button>
+</div>
+<script>
+const LS_ADMIN='gongguo_admin_v2', LS_USERS='gongguo_users_v2';
+function getAdmin(){try{return JSON.parse(localStorage.getItem(LS_ADMIN)||'null')}catch(e){return null}}
+function getUsers(){try{return JSON.parse(localStorage.getItem(LS_USERS)||'{}')}catch(e){return {}}}
+function saveUsers(u){localStorage.setItem(LS_USERS, JSON.stringify(u))}
+let DEFAULT_OPTIONS=[
+{id:'G01',type:'good',name:'扶助他人',score:1,on:true},{id:'G02',type:'good',name:'隨手做環保',score:1,on:true},
+{id:'G03',type:'good',name:'主動關懷',score:1,on:true},{id:'G04',type:'good',name:'誠實守信',score:1,on:true},
+{id:'G05',type:'good',name:'耐心傾聽',score:1,on:true},{id:'G06',type:'good',name:'分享善知識',score:1,on:true},
+{id:'G07',type:'good',name:'節約惜福',score:1,on:true},{id:'G08',type:'good',name:'主動道歉',score:1,on:true},
+{id:'G09',type:'good',name:'助人解憂',score:1,on:true},{id:'G10',type:'good',name:'守時負責',score:1,on:true},
+{id:'B01',type:'bad',name:'口出惡言',score:-1,on:true},{id:'B02',type:'bad',name:'拖延推諉',score:-1,on:true},
+{id:'B03',type:'bad',name:'貪心取巧',score:-1,on:true},{id:'B04',type:'bad',name:'背後議論',score:-1,on:true},
+{id:'B05',type:'bad',name:'浪費資源',score:-1,on:true},{id:'B06',type:'bad',name:'失信於人',score:-1,on:true},
+{id:'B07',type:'bad',name:'發怒傷人',score:-1,on:true},{id:'B08',type:'bad',name:'自私自利',score:-1,on:true},
+{id:'B09',type:'bad',name:'敷衍了事',score:-1,on:true},{id:'B10',type:'bad',name:'驕傲輕人',score:-1,on:true}];
+let cur=null, curIsAdmin=false, range='week', slotView='all', activeSlot='上午';
+function todayStr(){return new Date().toISOString().slice(0,10)}
+function userKey(n,p){return n.trim()+'::'+p.trim()}
+function doSetup(){let g=document.getElementById('setupGroup').value.trim()||'功過共修團';let n=document.getElementById('setupAdminName').value.trim();let p=document.getElementById('setupAdminPw').value.trim();if(!n||p.length<6){alert('管理者名字必填，密碼至少6碼');return}localStorage.setItem(LS_ADMIN,JSON.stringify({group:g,name:n,pw:p}));alert('設定完成！');showLogin()}
+function showLogin(){let a=getAdmin();if(!a){document.getElementById('setupCard').classList.remove('hidden');return}document.getElementById('setupCard').classList.add('hidden');document.getElementById('mainCard').classList.add('hidden');document.getElementById('loginCard').classList.remove('hidden');document.getElementById('groupTitle').textContent=a.group+' - 每日功過紀錄表';document.getElementById('loginHint').textContent='管理者：名字 '+a.name+' / 密碼就是你剛剛設的';}
+function doLogin(){let n=document.getElementById('loginName').value.trim();let p=document.getElementById('loginPw').value.trim();if(!n||!p){alert('名字和密碼都要填');return}let a=getAdmin();cur={name:n,pw:p};curIsAdmin=(a&&n===a.name&&p===a.pw);let u=getUsers();let k=userKey(n,p);if(!u[k]){u[k]={name:n,logs:[],created:Date.now()};saveUsers(u)}document.getElementById('loginCard').classList.add('hidden');document.getElementById('mainCard').classList.remove('hidden');document.getElementById('who').textContent='已登入：'+n+(curIsAdmin?'（管理者）':'');document.getElementById('whoSub').textContent='團體：'+(a?a.group:'');document.getElementById('dateInput').value=todayStr();render();}
+function logout(){cur=null;showLogin()}
+function getOptions(){let u=getUsers();let rec=u[userKey(cur.name,cur.pw)];if(!rec.options){rec.options=JSON.parse(JSON.stringify(DEFAULT_OPTIONS));let uu=getUsers();uu[userKey(cur.name,cur.pw)]=rec;saveUsers(uu)}return rec.options}
+function setOptions(o){let u=getUsers();u[userKey(cur.name,cur.pw)].options=o;saveUsers(u)}
+function getLogs(){return (getUsers()[userKey(cur.name,cur.pw)]||{logs:[]}).logs}
+function setLogs(l){let u=getUsers();u[userKey(cur.name,cur.pw)].logs=l;saveUsers(u)}
+function isChecked(d,s,id){return getLogs().some(x=>x.date===d&&x.slot===s&&x.optId===id)}
+function toggle(slot,opt){let d=document.getElementById('dateInput').value||todayStr();let logs=getLogs();let i=logs.findIndex(x=>x.date===d&&x.slot===slot&&x.optId===opt.id);if(i>=0)logs.splice(i,1);else logs.push({date:d,slot,optId:opt.id,name:opt.name,score:opt.score,type:opt.type,note:document.getElementById('noteInput').value||'',ts:Date.now()});setLogs(logs);render();}
+function delLog(ts){setLogs(getLogs().filter(x=>x.ts!==ts));render()}
+function setRange(r){range=r;render()}
+function setSlotView(v){slotView=v;document.getElementById('tabAll').classList.toggle('active',v==='all');document.getElementById('tabOne').classList.toggle('active',v==='one');render()}
+function setSlot(s){activeSlot=s;slotView='one';setSlotView('one');document.getElementById('slots').scrollIntoView({behavior:'smooth'})}
+function inRange(d){let dt=new Date(d);let now=new Date(document.getElementById('dateInput').value||todayStr());if(range==='week'){let day=now.getDay()||7;let mon=new Date(now);mon.setDate(now.getDate()-day+1);let sun=new Date(mon);sun.setDate(mon.getDate()+6);return dt>=mon&&dt<=sun}if(range==='month'){return dt.getFullYear()===now.getFullYear()&&dt.getMonth()===now.getMonth()}return dt.getFullYear()===now.getFullYear()}
+function optHtml(o,date,slot){let on=isChecked(date,slot,o.id);return '<div class="opt '+(on?(o.score>0?'on':'on-bad'):'')+'" onclick=\'toggle("'+slot+'",'+JSON.stringify(o).replace(/"/g,'&quot;')+')\'><span>'+(on?'✓ ':'')+o.name+'</span><span class="badge '+(o.score>0?'good':'bad')+'">'+(o.score>0?'+1':'-1')+'</span></div>'}
+function render(){
+ if(!cur)return;let date=document.getElementById('dateInput').value||todayStr();let OPTIONS=getOptions();let logs=getLogs();let today=logs.filter(x=>x.date===date);
+ let good=today.filter(x=>x.score>0).reduce((s,x)=>s+x.score,0);let bad=today.filter(x=>x.score<0).reduce((s,x)=>s+x.score,0);
+ document.getElementById('todayNet').textContent=good+bad;document.getElementById('todayGood').textContent=good;document.getElementById('todayBad').textContent=bad;document.getElementById('todayCount').textContent=today.length;
+ let slotsToShow = slotView==='all' ? ['上午','下午','晚上'] : [activeSlot];
+ let h='<div class="slots-grid">';
+ slotsToShow.forEach(slot=>{
+   let sl=logs.filter(x=>x.date===date&&x.slot===slot); let net=sl.reduce((s,x)=>s+x.score,0);
+   h+='<div class="slot-col"><div class="slot-head"><b>'+slot+'</b><span class="slot-count">'+sl.length+' 筆 · '+ (net>=0?'+'+net:net) +'</span></div><div class="slot-sub">善行 '+sl.filter(x=>x.score>0).length+' · 過失 '+sl.filter(x=>x.score<0).length+'</div>';
+   h+='<div class="sect">— 善行 +1</div>'; OPTIONS.filter(o=>o.on&&o.type==='good').forEach(o=>h+=optHtml(o,date,slot));
+   h+='<div class="sect">— 過失 -1</div>'; OPTIONS.filter(o=>o.on&&o.type==='bad').forEach(o=>h+=optHtml(o,date,slot));
+   h+='</div>';
+ });
+ h+='</div>'; document.getElementById('slots').innerHTML=h;
+ document.getElementById('todayList').innerHTML=today.length?today.map(x=>'<div>'+x.slot+' ・ '+x.name+' <b>'+(x.score>0?'+1':'-1')+'</b> '+(x.note?'（'+x.note+'）':'')+' <button class="secondary" style="width:auto;padding:4px 10px" onclick="delLog('+x.ts+')">刪除</button></div>').join(''):'<p class="small">尚無紀錄，從今日開始勾選吧。</p>';
+ let rl=logs.filter(x=>inRange(x.date));let rg=rl.filter(x=>x.score>0).reduce((s,x)=>s+x.score,0);let rb=rl.filter(x=>x.score<0).reduce((s,x)=>s+x.score,0);
+ document.getElementById('stats').innerHTML='<p>範圍：'+(range==='week'?'本週':range==='month'?'本月':'本年')+'｜善行 '+rg+'｜過失 '+rb+'｜淨分 '+(rg+rb)+'｜筆數 '+rl.length+'</p>';
+ let om='<p class="small">每個人都能新增、停用、刪除自己的選項。停用或刪除不影響過去紀錄。</p><div class="row"><input id="newOptName" placeholder="新選項名稱，例如：幫忙倒垃圾"><select id="newOptType"><option value="good">善行 +1</option><option value="bad">過失 -1</option></select></div><button onclick="addOption()">＋ 新增選項</button>';
+ OPTIONS.forEach(o=>{om+='<div>'+o.name+' ('+(o.score>0?'+1':'-1')+') '+(o.on?'啟用':'停用')+' <button class="secondary" style="width:auto" onclick="toggleOpt(\''+o.id+'\')">'+(o.on?'停用':'啟用')+'</button> <button class="secondary" style="width:auto" onclick="deleteOpt(\''+o.id+'\')">刪除</button></div>'});
+ document.getElementById('optManage').innerHTML=om;
+ if(curIsAdmin){document.getElementById('adminOnly').classList.remove('hidden');let u=getUsers();let hh='<table><tr><th>使用者</th><th>今日淨分</th><th>本週淨分</th><th>總筆數</th></tr>';Object.values(u).forEach(user=>{let t=user.logs.filter(x=>x.date===date).reduce((s,x)=>s+x.score,0);hh+='<tr><td>'+user.name+'</td><td>'+t+'</td><td>'+user.logs.filter(x=>inRange(x.date)).reduce((s,x)=>s+x.score,0)+'</td><td>'+user.logs.length+'</td></tr>'});hh+='</table>';document.getElementById('adminList').innerHTML=hh;}else document.getElementById('adminOnly').classList.add('hidden');
+}
+function toggleOpt(id){let o=getOptions();let x=o.find(v=>v.id===id);if(x){x.on=!x.on;setOptions(o)}render()}
+function addOption(){let n=document.getElementById('newOptName').value.trim();let t=document.getElementById('newOptType').value;if(!n){alert('請輸入選項名稱');return}let o=getOptions();o.push({id:'U'+Date.now(),type:t,name:n,score:(t==='good'?1:-1),on:true});setOptions(o);document.getElementById('newOptName').value='';render();alert('已新增：'+n)}
+function deleteOpt(id){let o=getOptions();let x=o.find(v=>v.id===id);if(!x)return;if(!confirm('確定刪除「'+x.name+'」嗎？過去紀錄不會被刪除。'))return;setOptions(o.filter(v=>v.id!==id));render()}
+function copySummary(){let logs=getLogs();let date=document.getElementById('dateInput').value||todayStr();let td=logs.filter(x=>x.date===date);let g=td.filter(x=>x.score>0).length,b=td.filter(x=>x.score<0).length;let txt='【功過回報】'+cur.name+' '+date+' 善行 '+g+' 過失 '+b+' 淨分 '+(g-b);document.getElementById('backupText').value=txt;try{navigator.clipboard.writeText(txt)}catch(e){}alert('已複製：'+txt)}
+function exportMine(){document.getElementById('backupText').value=JSON.stringify({user:cur.name,logs:getLogs()});alert('備份已產生，請複製下方文字')}
+function importMine(){try{let d=JSON.parse(document.getElementById('backupText').value.trim());if(d&&typeof d==='object'&&!Array.isArray(d.logs)&&Object.values(d).every(v=>v&&Array.isArray(v.logs))){let u=getUsers();Object.keys(d).forEach(k=>{if(!u[k])u[k]=d[k];else{let ex=new Set(u[k].logs.map(x=>x.ts));d[k].logs.forEach(x=>{if(!ex.has(x.ts))u[k].logs.push(x)})}});saveUsers(u);render();alert('已匯入全體備份');return}if(!d.logs)throw 0;if(curIsAdmin&&d.user&&d.user!==cur.name){let u=getUsers();let tk=Object.keys(u).find(k=>u[k].name===d.user);if(!tk){tk=d.user+'::imported';u[tk]={name:d.user,logs:[],created:Date.now()}}let ex=new Set(u[tk].logs.map(x=>x.ts));let add=0;d.logs.forEach(x=>{if(!ex.has(x.ts)){u[tk].logs.push(x);add++}});saveUsers(u);render();alert('已將 '+d.user+' 的備份合併，新增 '+add+' 筆');return}setLogs(d.logs);render();alert('匯入成功，共 '+d.logs.length+' 筆')}catch(e){alert('備份格式不正確')}}
+function clearMine(){if(confirm('確定清除我的全部紀錄？')){setLogs([]);render()}}
+function exportAll(){document.getElementById('backupText').value=JSON.stringify(getUsers());alert('全體備份已產生，請複製存檔')}
+document.getElementById('dateInput')?.addEventListener('change',render);
+showLogin();
+</script></body></html>
